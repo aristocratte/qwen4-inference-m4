@@ -45,6 +45,8 @@ is optional: it builds a faster engine.
 - **Upstream.** The two tuned constants as Splash options
   ([incoai/splash#1033](https://github.com/incoai/splash/issues/1033)), so the faster engine needs no rebuild.
 - **Other Macs.** Other chips and 24 GB machines: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Speed with apps open.** Over 50 tok/s and much faster prompt reading while Claude and an agent app stay open:
+  diagnosis, levers and measurements in [docs/speed-plan.md](docs/speed-plan.md).
 
 </details>
 

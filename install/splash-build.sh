@@ -4,6 +4,8 @@
 # model. Needs Xcode (the Metal compiler).
 #
 #   install/splash-build.sh     after an install or a `brew upgrade splash`: builds the tag of the installed version
+#   GROUP=4 install/splash-build.sh   a variant that reads prompts in groups of 4 chunks, as Homebrew's does, into
+#                                     $QWEN4_MODELS/splash-tuned-g4, for comparing: SPLASH=…/splash-tuned-g4/splash
 #
 # Both changes are in the engine's memory plan; weights, kernels and sampling are untouched:
 #   kPrefillGroupChunks 4 → 1             the prompt is read one 4096-token chunk at a time: its buffers shrink
@@ -14,7 +16,9 @@
 set -euo pipefail
 DATA="${QWEN4_MODELS:-$HOME/models}"
 SRC="${SPLASH_SRC:-$DATA/splash-src}"
-DEST="$DATA/splash-tuned"
+GROUP="${GROUP:-1}"   # prompt chunks read per expert load: 1 frees 400 MiB for experts, 4 reads experts 4x less
+case $GROUP in 1|2|4) ;; *) echo "✗ GROUP is 1, 2 or 4" >&2; exit 1 ;; esac
+DEST="$DATA/splash-tuned$([ "$GROUP" = 1 ] || echo "-g$GROUP")"
 VERSION=$(brew list --versions splash | awk '{print $2}')
 BREW="$(brew --prefix splash)/libexec"
 [ -n "$VERSION" ] || { echo "✗ Splash is not installed: brew install incoai/tap/splash" >&2; exit 1; }
@@ -27,7 +31,7 @@ patch_line() { # file old new: fails if the line is not there, so a new version 
   OLD="$2" NEW="$3" perl -pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$SRC/$1"   # literal text, not a pattern
   grep -qF "$3" "$SRC/$1" || { echo "✗ $1: replacement not applied" >&2; exit 1; }
 }
-patch_line runtime/model/RuntimeArenas.hpp 'kPrefillGroupChunks = 4;' 'kPrefillGroupChunks = 1;'
+[ "$GROUP" = 4 ] || patch_line runtime/model/RuntimeArenas.hpp 'kPrefillGroupChunks = 4;' "kPrefillGroupChunks = $GROUP;"
 patch_line runtime/engine/MemoryPlan.hpp 'minimumWorkingSetMarginBytes = 1 * kGiB;' 'minimumWorkingSetMarginBytes = kGiB / 2;'
 
 echo "Building Splash $VERSION with the two changes (a few minutes)…"

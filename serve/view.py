@@ -138,6 +138,11 @@ class Watch:
         self.warned = False
         self.reader, self.writer = Meter(), Meter(3)
         self.write_hist: List[float] = []   # live speeds, one a second, for the sparklines
+        self.thermal = "nominal"            # macOS's thermal state, as Splash reports it: fair and above slow the GPU
+        self.experts_gb: Optional[float] = None   # routed experts held in memory
+        self.expert_hit: Optional[float] = None   # share of the experts a written token needs found in memory
+        self.ssd_rate: Optional[float] = None     # GB/s of weights read from the SSD since the last sample
+        self.disk_sample: Optional[tuple] = None
         self.read_hist: List[float] = []
 
     def event(self, at, text, tone="", request=False):
@@ -228,6 +233,7 @@ class Watch:
         except ValueError:
             status = {}
         self.asleep = bool((status.get("weights") or {}).get("released")) or (self.asleep and not status)
+        self.read_engine(status, now)
         active = (status.get("active_requests") or [None])[0]
         self.doing, self.progress, self.live = "", None, ""
         if not active:
@@ -253,6 +259,22 @@ class Watch:
             self.doing = f"request {rid} · waiting for memory"
         else:
             self.doing = f"request {rid} · " + {"queued": "queued"}.get(phase, str(phase))
+
+    def read_engine(self, status: dict, now: float):
+        """Why the speed moves: thermal state, experts in memory and found there, SSD reads."""
+        if not status:
+            return
+        self.thermal = status.get("thermal_state") or self.thermal
+        accounts = {a.get("name"): a.get("current_bytes", 0) for a in (status.get("memory_governor") or {}).get("accounts", [])}
+        if "experts" in accounts:
+            self.experts_gb = accounts["experts"] / 1e9
+        hit = ((status.get("streamed_experts") or {}).get("decode") or {}).get("hit_rate")
+        self.expert_hit = hit if hit else self.expert_hit
+        read = (status.get("disk") or {}).get("weights_read_bytes")
+        if read is not None:
+            if self.disk_sample and now > self.disk_sample[0]:
+                self.ssd_rate = max(0.0, read - self.disk_sample[1]) / (now - self.disk_sample[0]) / 1e9
+            self.disk_sample = (now, read)
 
     def refresh(self):
         now = time.time()
@@ -358,6 +380,10 @@ def full_screen(screen, watch: Watch) -> int:
             busy = watch.current() is not None
             x = tui.pill(screen, 2, x0, "SERVING" if busy else "READY", theme, "accent" if busy else "ok")
             x = tui.put(screen, 2, x + 2, [(f"http://127.0.0.1:{watch.args.port}", curses.A_BOLD)])
+            if watch.thermal not in ("nominal", "", None):
+                hot = watch.thermal in ("serious", "critical")
+                x = tui.pill(screen, 2, x + 2, "HOT" if hot else "WARM", theme, "error" if hot else "warn")
+                x = tui.put(screen, 2, x + 1, [(f"thermal {watch.thermal}: the GPU slows down", theme["dim"])])
             if watch.asleep:
                 tui.put(screen, 2, x + 2, [("weights asleep, reloaded by the next request", theme["dim"])])
         done = [r for r in watch.requests.values() if r.state != RUNNING]
@@ -383,7 +409,15 @@ def full_screen(screen, watch: Watch) -> int:
             tui.put(screen, y + 5, mx, [(filled, theme[tone]), (empty, theme["track"])])
             tui.put(screen, y + 6, mx, [(f"pressure {level_word(level)}", theme[tone]),
                                          (f"  ·  swap {swap_text(swap)}", theme["dim"])])
-            y += 8
+            engine = []
+            if watch.experts_gb is not None:
+                engine.append(f"experts {watch.experts_gb:.1f} GB in memory")
+            if watch.expert_hit is not None:
+                engine.append(f"{watch.expert_hit:.1%} found")
+            if watch.ssd_rate is not None:
+                engine.append(f"SSD {watch.ssd_rate:.1f} GB/s")
+            tui.put(screen, y + 7, mx, [("  ·  ".join(engine), theme["dim"])])
+            y += 9
         else:   # narrow: one line each
             tui.put(screen, y, x0, [("Writing ", theme["dim"]), (f"{watch.write:.1f} tok/s" if watch.write else "–",
                                                                curses.A_BOLD), ("   Reading ", theme["dim"]),

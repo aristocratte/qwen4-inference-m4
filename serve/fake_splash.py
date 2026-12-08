@@ -13,7 +13,7 @@ import threading
 import time
 
 port = int(sys.argv[sys.argv.index("--port") + 1])
-state = {"ready": False, "active": None, "released": False}
+state = {"ready": False, "active": None, "released": False, "read": 0}
 
 
 def log(text):
@@ -25,8 +25,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/ready":
             code, body = (200, {"ready": True}) if state["ready"] else (503, {"ready": False})
         elif self.path == "/status":
+            state["read"] += 900_000_000 if state["active"] else 0
             code, body = 200, {"ready": state["ready"], "weights": {"released": state["released"]},
-                               "active_requests": [state["active"]] if state["active"] else []}
+                               "active_requests": [state["active"]] if state["active"] else [],
+                               "thermal_state": "fair" if state["read"] > 20e9 else "nominal",
+                               "memory_governor": {"accounts": [{"name": "experts", "current_bytes": 5022885136}]},
+                               "streamed_experts": {"decode": {"hit_rate": 0.9521}}, "disk": {"weights_read_bytes": state["read"]}}
         elif self.path == "/v1/models":
             code, body = 200, {"data": [{"id": "qwen4-35b-a3b"}]}
         else:
