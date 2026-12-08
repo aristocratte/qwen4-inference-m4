@@ -1,0 +1,23 @@
+#!/bin/bash
+# qwen4: install, serve and use Qwen4-35B-A3B on a 16 GB Apple Silicon Mac.
+#
+#   qwen4 install            check this Mac, install Splash and a model, set up your agents (full screen)
+#   qwen4 serve              start the server on http://127.0.0.1:8091, with a live view
+#   qwen4 model [NAME]       list the quants, or install one and serve it
+#   qwen4 clients [add ...]  which agents are set up for Qwen4, or set some up
+#   qwen4 pi | qwen4 dsh     open pi, or DeepSeek Harness in the browser, on the local model
+#
+# Model files go to QWEN4_MODELS (default ~/models).
+set -u
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+export QWEN4_MODELS="${QWEN4_MODELS:-$HOME/models}"
+command="${1:-help}"; shift 2>/dev/null
+case $command in
+  install) exec python3 -I "$ROOT/install/installer.py" "$@" ;;
+  serve) exec "$ROOT/serve/serve.sh" "$@" ;;
+  model) exec python3 -I "$ROOT/install/models.py" "$@" ;;
+  clients) exec python3 -I "$ROOT/clients/clients.py" "$@" ;;
+  pi) exec "$ROOT/clients/pi.sh" "$@" ;;
+  dsh) exec "$ROOT/clients/dsh.sh" "$@" ;;
+  *) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; [ "$command" = help ] ;;
+esac

@@ -1,0 +1,6 @@
+splash+cachedisk2g	ok	11	2.4	29.2	446	60	8.9G	0.7	18	1	10799	9917	67146	-8
+splash+cachedisk2g+ctx48k	ok	11	2.3	29.6	444	57	9.1G	0.6	17	1	11037	10026	140227	0
+splash+cachedisk2g+ctx48k+state-bf16+ple64m	ok	11	2.3	32.2	442	60	9.1G	0.7	14	2	11287	10205	89209	0
+splash+cachedisk2g+ctx32k+state-bf16+ple64m	ok	11	2.2	33.0	444	65	9.2G	0.6	13	2	11427	10365	138625	0
+splash+cachedisk2g+ctx48k+ple64m	ok	11	2.5	29.9	433	57	9.1G	0.6	15	1	11150	10185	75603	0
+splash+cachedisk2g+ctx128k+ple64m	ok	11	2.5	29.4	435	62	8.8G	0.7	17	1	10921	9954	60365	0

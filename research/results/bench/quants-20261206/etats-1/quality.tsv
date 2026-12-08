@@ -1,0 +1,3 @@
+config	réussies	tâches	empreinte des réponses	écriture tok/s	échecs
+splash+cachedisk2g+ctx128k+ple64m	27	28	9870e1fd4969	60.1	xor
+splash+cachedisk2g+ctx128k+state-bf16+ple64m	26	28	39ce0043fdb9	58.2	hex,xor
