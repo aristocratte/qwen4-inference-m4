@@ -137,6 +137,7 @@ test, survive every prompt, quant and harness tried: they come from training, an
 | `qwen4` | The command |
 | `install/` | Installer, model files and the transplant, tuned engine |
 | `serve/` | Server, live view, memory watchdog, a fake engine to test them (`serve/try-fake.sh`) |
+| `ui/` | The look of the full-screen views: colors, status pills, bars, sparklines, big digits (curses) |
 | `clients/` | Agent settings (OpenCode, pi, DeepSeek Harness and Desktop) and the agent method |
 | `research/` | The bench: speed configurations, checked task suites, process metrics, weight analysis |
 | `docs/` | Results, agent findings, fine-tuning plan, and the charts (`docs/charts/charts.py`) |

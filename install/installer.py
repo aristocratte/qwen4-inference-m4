@@ -26,8 +26,10 @@ from typing import Callable, List, Optional
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "clients"))
+sys.path.insert(0, str(HERE.parent / "ui"))
 import clients  # noqa: E402
 import models  # noqa: E402
+import tui  # noqa: E402
 
 MIN_MACOS = 26   # Splash's releases are built for macOS 26 and later
 
@@ -162,44 +164,42 @@ class Runner:
 # --- full screen ----------------------------------------------------------------------------------
 
 class Screen:
+    """The installer's pages, in the look `qwen4 serve` uses (ui/tui.py)."""
+
     def __init__(self, stdscr):
         self.s = stdscr
         try:
             curses.curs_set(0)
-            curses.use_default_colors()
-            for pair, color in ((1, curses.COLOR_GREEN), (2, curses.COLOR_YELLOW), (3, curses.COLOR_RED)):
-                curses.init_pair(pair, color, -1)
-            self.green, self.yellow, self.red = (curses.color_pair(i) for i in (1, 2, 3))
         except curses.error:
-            self.green = self.yellow = self.red = curses.A_BOLD
-        self.bold, self.dim = curses.A_BOLD, curses.A_DIM
+            pass
+        self.theme = tui.Theme()
+        self.green, self.yellow, self.red = self.theme["ok"], self.theme["warn"], self.theme["error"]
+        self.accent, self.bold, self.dim = self.theme["accent"], curses.A_BOLD, self.theme["dim"]
         self.y = 0
 
-    def start(self, title: str):
+    def start(self, title: str, step: str = ""):
         self.s.erase()
-        self.y = 0
-        self.put(("Qwen4", self.bold), ("  " + title, self.dim))
-        self.y = 2
+        x = tui.pill(self.s, 0, 2, "Qwen4", self.theme, "accent")
+        tui.put(self.s, 0, x + 2, [("installer", self.dim)])
+        tui.put(self.s, 2, 2, [(title, curses.A_BOLD)])
+        if step:
+            _, cols = self.s.getmaxyx()
+            tui.put(self.s, 0, max(2, cols - len(step) - 3), [(step, self.dim)])
+        self.y = 4
 
     def put(self, *segments, y: Optional[int] = None):
-        rows, cols = self.s.getmaxyx()
-        row = self.y if y is None else y
-        x = 0
-        for text, attr in segments:
-            if row >= rows or x >= cols - 1:
-                break
-            text = text[: cols - 1 - x]
-            try:
-                self.s.addstr(row, x, text, attr)
-            except curses.error:
-                break
-            x += len(text)
+        tui.put(self.s, self.y if y is None else y, 2, segments)
         if y is None:
             self.y += 1
 
     def keys(self, hint: str):
+        """The key line: each key in bold, what it does dimmed ("enter continue   q quit")."""
         rows, _ = self.s.getmaxyx()
-        self.put((hint, self.dim), y=rows - 1)
+        segments = []
+        for part in hint.split("   "):
+            key, _, what = part.partition(" ")
+            segments += [(key, curses.A_BOLD), (f" {what}   ", self.dim)]
+        tui.put(self.s, rows - 1, 2, segments)
         self.s.refresh()
 
     def mark(self, state: str):
@@ -211,7 +211,7 @@ class Screen:
 def machine_screen(ui: Screen, checks: List[Check]) -> bool:
     blocked = [c for c in checks if c.state == "fail"]
     while True:
-        ui.start("installer")
+        ui.start("This Mac", "1 of 4")
         for c in checks:
             ui.put(ui.mark(c.state), (f"{c.label:10}", ui.dim), (c.value, 0),
                    (f"  {c.fix}" if c.state != "ok" and c.fix else "", ui.dim))
@@ -232,7 +232,7 @@ def model_screen(ui: Screen) -> Optional[models.Quant]:
     current = models.active()
     index = models.QUANTS.index(current) if current else 0
     while True:
-        ui.start("choose the model")
+        ui.start("Choose the model", "2 of 4")
         ui.put((f"  {'Quant':12}{'Writing':14}{'KLD':>6}  {'Download':>9}  {'Disk peak':>9}", ui.dim))
         free = models.free_bytes()
         for i, q in enumerate(models.QUANTS):
@@ -277,7 +277,7 @@ def extras_screen(ui: Screen, metal: bool, client_rows) -> Optional[tuple]:
     chosen = {key: default for key, _, _, default, _ in items}
     index = 0
     while True:
-        ui.start("options")
+        ui.start("Engine and agents", "3 of 4")
         for i, (key, label, note, _, enabled) in enumerate(items):
             box = "[x]" if chosen[key] else "[ ]"
             attr = (ui.bold if i == index else 0) if enabled else ui.dim
@@ -303,7 +303,7 @@ def extras_screen(ui: Screen, metal: bool, client_rows) -> Optional[tuple]:
 
 def review_screen(ui: Screen, steps: List[Step], dry_run: bool) -> bool:
     while True:
-        ui.start("ready to install" + (" (dry run: nothing is changed)" if dry_run else ""))
+        ui.start("Ready to install" + (" (dry run: nothing is changed)" if dry_run else ""), "4 of 4")
         for step in steps:
             ui.put(("· ", ui.dim), (step.title, 0))
         ui.y += 1
@@ -322,7 +322,7 @@ def progress_screen(ui: Screen, runner: Runner):
     ui.s.timeout(200)
     runner.start()
     while True:
-        ui.start("installing" + (" (dry run)" if runner.dry_run else ""))
+        ui.start("Installing" + (" (dry run)" if runner.dry_run else ""))
         for step in runner.steps:
             ui.put(ui.mark(step.state), (step.title, ui.bold if step.state == "running" else 0))
             if step.note:
@@ -332,11 +332,11 @@ def progress_screen(ui: Screen, runner: Runner):
             progress, log = runner.progress, list(runner.log)
         if progress and not runner.finished:
             done, total, rate = progress
-            width = max(10, min(ui.s.getmaxyx()[1] - 30, 50))
-            filled = int(width * done / total) if total else 0
+            width = max(10, min(ui.s.getmaxyx()[1] - 30, 60))
+            filled, empty = tui.bar(done / total if total else 0, width)
             speed = f"  {rate / 1e6:.0f} MB/s" if rate else ""
-            ui.put(("█" * filled, ui.green), ("░" * (width - filled), ui.dim),
-                   (f"  {done / total:5.1%}{speed}" if total else "", 0))
+            ui.put((filled, ui.accent), (empty, ui.theme["track"]),
+                   (f"  {done / total:5.1%}{speed}" if total else "", ui.dim))
         ui.y += 1
         rows, _ = ui.s.getmaxyx()
         for line in log[-max(0, rows - ui.y - 2):]:
@@ -355,7 +355,7 @@ def progress_screen(ui: Screen, runner: Runner):
 
 def done_screen(ui: Screen, choices: Choices, steps: List[Step], dry_run: bool):
     failed = next((s for s in steps if s.state == "failed"), None)
-    ui.start(("stopped" if failed else "done") + (" (dry run: nothing was changed)" if dry_run else ""))
+    ui.start(("Stopped" if failed else "Done") + (" (dry run: nothing was changed)" if dry_run else ""))
     if failed:
         ui.put(("✗ ", ui.red), (failed.title, 0))
         ui.put(("  " + failed.note, ui.dim))
