@@ -42,7 +42,10 @@ On the same files, Homebrew's Splash 1.7.7 writes twice as fast as llama.cpp and
 | Length of the 20-turn session | 450 s | 195 s |
 | Checked tasks passed | 16 of 18 | 16 of 18 |
 
-![llama.cpp against Splash on four measures](charts/engines.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/engines-dark.png">
+  <img alt="llama.cpp against Splash on four measures" src="charts/engines-light.png">
+</picture>
 
 Both engines fail the same two tasks (base64 decoding and XOR) and both find the two codes hidden in a 16,000-token document.
 
@@ -92,7 +95,10 @@ Each engine was measured in alternation with Homebrew's, UD-IQ2_XXS at 128K:
 | Groups of 1 chunk and 512 MiB margin (kept) | 52.1, 52.6, 52.6, 54.9 | 443 to 444 | 61% | 97.7 to 98.1% | 0 to 28% of the time |
 | The same, capped at Homebrew's budget (`MAX_MEMORY=11100M`) | 48.6, 49.1 | 441 | 55% | 97.0 to 97.2% | never |
 
-![Writing speed per run, Homebrew's engine against the rebuilt one](charts/tuned-engine.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/tuned-engine-dark.png">
+  <img alt="Writing speed per run, Homebrew's engine against the rebuilt one" src="charts/tuned-engine-light.png">
+</picture>
 
 - Output: only the memory plan changes. Weights, kernels and sampling are those of 1.7.7. The rebuilt engine scored 27 of 28 checked tasks (XOR missed), against 27, 28 and 27 for Homebrew's. On these short tasks writing goes from 59 to 60 tok/s up to 69.5.
 - Memory: lowest free RAM 13 to 14% against 15 to 19% uncapped. macOS memory pressure reaches warning part of the time, swap does not grow, and the memory guard never fired. With other apps open, `MAX_MEMORY=11100M` gives back Homebrew's budget and keeps some of the gain (49 tok/s).
@@ -111,7 +117,10 @@ The default cap of 10.5 GB keeps 23% of the RAM free with Claude Code open and m
 | 11100M | 47.6 | 445 | 19% | never |
 | auto | 53 to 54 | 422 to 443 | 12% | at times |
 
-![Writing speed and lowest free RAM for each memory cap](charts/memory-cap.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/memory-cap-dark.png">
+  <img alt="Writing speed and lowest free RAM for each memory cap" src="charts/memory-cap-light.png">
+</picture>
 
 - Between 10 and 11.1 GB the writing gap is within measurement noise (the share of draft tokens accepted varies from 44 to 52%).
 - Reading drops below 11 GB: with fewer experts in memory, one-chunk groups re-read the SSD more.
@@ -140,7 +149,10 @@ The first message of an agent session is the long wait, and the prompt cache rem
 - OpenCode puts the date and working directory at the start of its prompt, and Splash keeps resume points only at the end of turns. The first session of each day and each project still reads the whole prompt.
 - pi's prompt (18,041 characters, 4 tools) is the same from one session to the next.
 
-![Time to the first token of a new agent session, log scale](charts/first-token.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/first-token-dark.png">
+  <img alt="Time to the first token of a new agent session, log scale" src="charts/first-token-light.png">
+</picture>
 
 ## Quants
 
@@ -154,7 +166,10 @@ UD-IQ2_XXS stays the default: no less compressed quant scored better on our task
 | UD-Q3_K_XL | 19.4 GB | 0.057 | 21.3 → 25.4 and 26.2 | 389 and 398 | 28 | 14 |
 | UD-IQ2_XXS + Looped adapter, 2 passes | 12.1 GB + 24 MB | not published | 30.1 → 38.4 | 308 | 27 (26 and 27 on the rebuilt engine) | 14 |
 
-![Writing speed against KLD per quant](charts/quants.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/quants-dark.png">
+  <img alt="Writing speed against KLD per quant" src="charts/quants-light.png">
+</picture>
 
 - KLD is Unsloth's published distance to the full model. It is the only measure here that separates the quants: UD-Q2_K_XL is twice as close to the full model as UD-IQ2_XXS.
 - Our tasks do not separate them. On the 28 base tasks the differences come down to one or two tasks (XOR, ROT13). On the 18 code and security tasks, all five pass the same nine; the other failures move from task to task, and no category improves with quant size.

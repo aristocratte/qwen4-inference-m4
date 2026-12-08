@@ -1,23 +1,36 @@
-"""The charts in README.md and docs/results.md, drawn as SVG from the measurements in docs/results.md.
+"""The figures of README.md and docs/results.md, drawn from the measurements in docs/results.md.
 
-    python3 -I docs/charts/charts.py        rewrites docs/charts/*.svg
+    python3 -I docs/charts/charts.py        rewrites docs/charts/*-light.png and *-dark.png
 
-Standard library only. Each SVG follows the reader's light or dark mode. Colors: blue for Splash or this repo's
-setup, orange for llama.cpp, a pair that keeps apart under every common color-vision deficiency; every bar and dot
-carries its value or name, so color is never the only channel.
+Each figure is drawn as SVG twice, with the light and the dark palette, then turned into a PNG at twice its size by
+macOS's own renderer (qlmanage on a square canvas, then sips crops its middle): PNG shows everywhere, GitHub's mobile app included, and the
+README picks the light or dark one with <picture>. Standard library and macOS tools only. Colors: blue for Splash
+or this repo's setup, orange for llama.cpp, a pair that stays apart under every common color-vision deficiency;
+every bar and dot carries its value or name, so color is never the only channel.
 """
 import math
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
-STYLE = """
-.bg{fill:#ffffff}.ink{fill:#191919}.ink2{fill:#666666}.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}
-.s1{fill:#257de0}.s2{fill:#f47230}.line1{stroke:#257de0}.ring{stroke:#ffffff}
-@media (prefers-color-scheme: dark){.bg{fill:#191919}.ink{fill:#efefef}.ink2{fill:#9c9c9c}.grid{stroke:#303030}
-.axis{stroke:#474747}.s1{fill:#338ced}.s2{fill:#e76624}.line1{stroke:#338ced}.ring{stroke:#191919}}
-text{font-family:%s}.num{font-variant-numeric:tabular-nums}
-""" % FONT
+PALETTES = {
+    "light": dict(bg="#ffffff", ink="#191919", ink2="#666666", grid="#e7e7e7", axis="#c2c2c2", s1="#257de0",
+                  s2="#f47230", good="#0aac23", later="#a3a3a3"),
+    "dark": dict(bg="#191919", ink="#efefef", ink2="#9c9c9c", grid="#303030", axis="#474747", s1="#338ced",
+                 s2="#e76624", good="#0aac23", later="#6b6b6b"),
+}
+RENDERED = []   # (name, svg text per mode), turned into PNG at the end
+
+
+def style(mode: str) -> str:
+    c = PALETTES[mode]
+    return (f".bg{{fill:{c['bg']}}}.ink{{fill:{c['ink']}}}.ink2{{fill:{c['ink2']}}}.grid{{stroke:{c['grid']}}}"
+            f".axis{{stroke:{c['axis']}}}.s1{{fill:{c['s1']}}}.s2{{fill:{c['s2']}}}.good{{fill:{c['good']}}}"
+            f".later{{fill:{c['later']}}}.line1{{stroke:{c['s1']}}}.ring{{stroke:{c['bg']}}}"
+            f"text{{font-family:{FONT}}}.num{{font-variant-numeric:tabular-nums}}")
 
 
 def esc(s: str) -> str:
@@ -33,7 +46,7 @@ class Svg:
         self.w, self.h, self.parts = w, h, []
         self.head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
                      f'role="img" aria-labelledby="t d"><title id="t">{esc(title)}</title><desc id="d">{esc(desc)}</desc>'
-                     f'<style>{STYLE}</style><rect class="bg" width="{w}" height="{h}" rx="8"/>')
+                     '<style>{style}</style><rect class="bg" width="{w}" height="{h}" rx="8"/>')
 
     def text(self, x, y, s, cls="ink", size=13, anchor="start", weight=400, num=False):
         extra = " num" if num else ""
@@ -73,14 +86,15 @@ class Svg:
             x += 16 + width_of(label, 12) + 22
 
     def save(self, name):
-        (HERE / name).write_text(self.head + "".join(self.parts) + "</svg>\n")
+        body = self.head.replace("{w}", str(self.w)).replace("{h}", str(self.h)) + "".join(self.parts) + "</svg>\n"
+        RENDERED.append((name, self.w, self.h, {m: body.replace("{style}", style(m)) for m in PALETTES}))
 
 
 def engines():
     """llama.cpp against Splash: four measures, one small panel each (two scales never share an axis)."""
     panels = [("Writing at 64K context, tok/s", "25.2", "48.0"), ("Writing at 128K context, tok/s", "16.8", "44.2"),
               ("Reading an 8,000-token prompt, tok/s", "176", "439"), ("Lowest free RAM, %", "7", "26")]
-    svg = Svg(760, 330, "llama.cpp against Splash on the same model files",
+    svg = Svg(760, 300, "llama.cpp against Splash on the same model files",
               "Writing at 64K: llama.cpp 25.2, Splash 48.0 tok/s. Writing at 128K: 16.8 and 44.2. Reading an "
               "8,000-token prompt: 176 and 439 tok/s. Lowest free RAM: 7 and 26 %.")
     svg.header("llama.cpp against Splash, same model files",
@@ -96,7 +110,7 @@ def engines():
             svg.hbar(x0 + 70, y, length, 18, cls)
             svg.text(x0 + 76 + length, y + 13, shown, size=12, num=True)
         svg.line(x0 + 70, y0 + 10, x0 + 70, y0 + 70, cls="axis")
-    svg.save("engines.svg")
+    svg.save("engines")
 
 
 def tuned():
@@ -123,7 +137,7 @@ def tuned():
         for v in runs:
             svg.dot(xs(v), y)
         svg.text(xs(max(runs)) + 12, y + 4, shown, size=12, num=True)
-    svg.save("tuned-engine.svg")
+    svg.save("tuned-engine")
 
 
 def quants():
@@ -153,7 +167,7 @@ def quants():
         anchor, dx = ("start", 12) if right else ("end", -12)
         svg.text(x + dx, y - 2, name, size=12, anchor=anchor, weight=600)
         svg.text(x + dx, y + 13, note, cls="ink2", size=11, anchor=anchor)
-    svg.save("quants.svg")
+    svg.save("quants")
 
 
 def memory_cap():
@@ -180,7 +194,7 @@ def memory_cap():
             svg.text(xs(i), ys(v) - 12, show(v) if i != 3 or p else "53–54", size=11, anchor="middle", num=True)
             svg.text(xs(i), bottom + 20, caps[i], cls="ink2" if i != 1 else "ink", size=11, anchor="middle",
                      weight=400 if i != 1 else 600)
-    svg.save("memory-cap.svg")
+    svg.save("memory-cap")
 
 
 def first_token():
@@ -207,10 +221,74 @@ def first_token():
         svg.hbar(x0, y, xs(v) - x0, 18, cls)
         svg.text(xs(v) + 8, y + 14, shown, size=12, num=True)
     svg.line(x0, top - 6, x0, top + 3 * 40 - 4, cls="axis")
-    svg.save("first-token.svg")
+    svg.save("first-token")
+
+
+def hero():
+    """The four numbers a reader should see first, at the server's default settings."""
+    tiles = [("48.7", "tok/s", "writing, 128K context"), ("396", "tok/s", "reading a prompt"),
+             ("0.1", "s", "to the first token, cached prompt"), ("23", "%", "of the RAM still free")]
+    svg = Svg(760, 168, "Qwen4-35B-A3B on a 16 GB Mac, at the default settings",
+              "Writing 48.7 tok/s at 128K context, reading 396 tok/s, 0.1 s to the first token with a cached prompt, "
+              "23 % of the RAM still free. MacBook Pro M4 16 GB, Splash tuned, 10.5 GB memory cap.")
+    for i, (value, unit, label) in enumerate(tiles):
+        x = 28 + i * 184
+        svg.parts.append(f'<rect x="{x}" y="30" width="24" height="4" rx="2" class="s1"/>')
+        svg.parts.append(f'<text x="{x}" y="84" class="ink num" font-size="40" font-weight="600">{value}'
+                         f'<tspan class="ink2" font-size="16" font-weight="400" dx="6">{unit}</tspan></text>')
+        svg.text(x, 110, label, cls="ink2", size=12)
+    svg.text(28, 146, "Qwen4-35B-A3B, 35B parameters, 3B active per token · MacBook Pro M4, 16 GB · Splash, tuned · "
+                      "10.5 GB memory cap", cls="ink2", size=12)
+    svg.save("hero")
+
+
+def roadmap():
+    """What is done, what is being measured, what comes next."""
+    lanes = [("Done", "good", [["Splash tuned: 49 tok/s at 128K"], ["One-command install,", "files pinned and checked"],
+                               ["Live server view and", "memory watchdog"], ["OpenCode, pi, DeepSeek", "Harness set up"],
+                               ["Agent bench: code,", "security, math"]]),
+             ("Measuring", "s1", [["Looped adapter, three passes,", "on code and math"], ["GSQ-RCO IQ2_S quant,", "Mac idle"]]),
+             ("Next", "later", [["Fine-tuning against the", "agent's mistakes"], ["Tool-call failures per agent"],
+                                ["MTP or a longer draft", "in Splash"], ["The two constants as", "Splash options"],
+                                ["Measurements from other Macs"]])]
+    svg = Svg(760, 330, "Roadmap", "Done: tuned Splash at 49 tok/s, one-command install with pinned and checked files, "
+              "live server view and memory watchdog, OpenCode, pi and DeepSeek Harness set up, an agent bench. "
+              "Measuring: the Looped adapter on code and math, the GSQ-RCO IQ2_S quant. Next: fine-tuning, tool-call "
+              "failures per agent, MTP or a longer draft, the two constants as Splash options, other Macs.")
+    for i, (title, cls, items) in enumerate(lanes):
+        x = 28 + i * 246
+        svg.parts.append(f'<rect x="{x}" y="28" width="218" height="4" rx="2" class="{cls}"/>')
+        svg.text(x, 58, title, size=15, weight=600)
+        svg.text(x + width_of(title, 15) + 12, 58, str(len(items)), cls="ink2", size=13, num=True)
+        y = 92
+        for lines in items:
+            svg.parts.append(f'<circle cx="{x + 4}" cy="{y - 4}" r="4" class="{cls}"/>')
+            for j, line in enumerate(lines):
+                svg.text(x + 16, y + j * 17, line, size=13)
+            y += 17 * len(lines) + 16
+    svg.save("roadmap")
+
+
+def render():
+    """SVG to PNG at twice the size: qlmanage draws a square thumbnail, sips crops it to the figure."""
+    for old in HERE.glob("*.png"):
+        old.unlink()
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, w, h, bodies in RENDERED:
+            for mode, body in bodies.items():
+                svg = Path(tmp) / f"{name}-{mode}.svg"
+                # a square canvas with the figure in its middle: qlmanage draws it at full width, sips keeps the middle
+                pad = (w - h) // 2
+                svg.write_text(body.replace(f'height="{h}" viewBox="0 0 {w} {h}"',
+                                            f'height="{w}" viewBox="0 {-pad} {w} {w}"', 1))
+                subprocess.run(["qlmanage", "-t", "-s", str(2 * w), "-o", tmp, str(svg)], capture_output=True, check=True)
+                png = Path(tmp) / f"{svg.name}.png"
+                subprocess.run(["sips", "-c", str(2 * h), str(2 * w), str(png), "--out", str(HERE / f"{name}-{mode}.png")],
+                               capture_output=True, check=True)
 
 
 if __name__ == "__main__":
-    for draw in (engines, tuned, quants, memory_cap, first_token):
+    for draw in (hero, roadmap, engines, first_token, tuned, memory_cap, quants):
         draw()
-    print("written:", ", ".join(sorted(p.name for p in HERE.glob("*.svg"))))
+    render()
+    print("written:", ", ".join(sorted(p.name for p in HERE.glob("*.png"))))
