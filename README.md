@@ -25,6 +25,10 @@ MacBook Pro M4, 16 GB, model on the internal SSD, 128K context.
 | Lowest free RAM | 7 % | 23 % with the cap, macOS memory pressure never at warning |
 | First token of a new agent session | 5 min 17 s | 0.1 s from the second session on |
 
+![llama.cpp against Splash: writing at 64K 25.2 vs 48.0 tok/s, at 128K 16.8 vs 44.2, reading 176 vs 439 tok/s, lowest free RAM 7 vs 26 %](docs/charts/engines.svg)
+
+![Time to the first token of a new agent session: llama.cpp 5 min 17 s, Splash 38 s without cache, 0.1 s with its prompt cache](docs/charts/first-token.svg)
+
 Same score on the checked tasks with both engines. Details, protocol and everything that was tried and rejected:
 [docs/results.md](docs/results.md).
 
@@ -39,6 +43,8 @@ Hugging Face revision that was measured and checked by SHA-256.
 | UD-IQ2_XS | 44-47 tok/s | 0.162 | 24.5 GB | One download, nothing to assemble |
 | UD-Q2_K_XL | 33-34 tok/s | 0.093 | 28 GB | |
 | UD-Q3_K_XL | 25-26 tok/s | 0.057 | 31 GB | |
+
+![Writing speed against KLD per quant: UD-IQ2_XXS 53 tok/s, KLD 0.194; UD-IQ2_XS 45, 0.162; UD-Q2_K_XL 34, 0.093; UD-Q3_K_XL 26, 0.057](docs/charts/quants.svg)
 
 No larger quant scored better on 18 hard code and security tasks (13 to 14 of 18 for all), and the 3-bit one made
 the same agent mistakes. Downloads include the 11.5 GB n-gram table that every quant shares; it is stored once.

@@ -42,6 +42,8 @@ On the same files, Homebrew's Splash 1.7.7 writes twice as fast as llama.cpp and
 | Length of the 20-turn session | 450 s | 195 s |
 | Checked tasks passed | 16 of 18 | 16 of 18 |
 
+![llama.cpp against Splash on four measures](charts/engines.svg)
+
 Both engines fail the same two tasks (base64 decoding and XOR) and both find the two codes hidden in a 16,000-token document.
 
 Why llama.cpp is slow on 16 GB:
@@ -90,6 +92,8 @@ Each engine was measured in alternation with Homebrew's, UD-IQ2_XXS at 128K:
 | Groups of 1 chunk and 512 MiB margin (kept) | 52.1, 52.6, 52.6, 54.9 | 443 to 444 | 61% | 97.7 to 98.1% | 0 to 28% of the time |
 | The same, capped at Homebrew's budget (`MAX_MEMORY=11100M`) | 48.6, 49.1 | 441 | 55% | 97.0 to 97.2% | never |
 
+![Writing speed per run, Homebrew's engine against the rebuilt one](charts/tuned-engine.svg)
+
 - Output: only the memory plan changes. Weights, kernels and sampling are those of 1.7.7. The rebuilt engine scored 27 of 28 checked tasks (XOR missed), against 27, 28 and 27 for Homebrew's. On these short tasks writing goes from 59 to 60 tok/s up to 69.5.
 - Memory: lowest free RAM 13 to 14% against 15 to 19% uncapped. macOS memory pressure reaches warning part of the time, swap does not grow, and the memory guard never fired. With other apps open, `MAX_MEMORY=11100M` gives back Homebrew's budget and keeps some of the gain (49 tok/s).
 - Prompt reading is unchanged for UD-IQ2_XXS but drops 4 to 12% on larger quants, because one-chunk groups re-read the experts that are not in memory more often (see Quants).
@@ -106,6 +110,8 @@ The default cap of 10.5 GB keeps 23% of the RAM free with Claude Code open and m
 | 10500M (default) | 48.7 | 396 | 23% | never |
 | 11100M | 47.6 | 445 | 19% | never |
 | auto | 53 to 54 | 422 to 443 | 12% | at times |
+
+![Writing speed and lowest free RAM for each memory cap](charts/memory-cap.svg)
 
 - Between 10 and 11.1 GB the writing gap is within measurement noise (the share of draft tokens accepted varies from 44 to 52%).
 - Reading drops below 11 GB: with fewer experts in memory, one-chunk groups re-read the SSD more.
@@ -134,6 +140,8 @@ The first message of an agent session is the long wait, and the prompt cache rem
 - OpenCode puts the date and working directory at the start of its prompt, and Splash keeps resume points only at the end of turns. The first session of each day and each project still reads the whole prompt.
 - pi's prompt (18,041 characters, 4 tools) is the same from one session to the next.
 
+![Time to the first token of a new agent session, log scale](charts/first-token.svg)
+
 ## Quants
 
 UD-IQ2_XXS stays the default: no less compressed quant scored better on our tasks, and each GB of file costs about 4.5 tok/s of writing. All are SC117's abliterated builds of Unsloth's quants, run from the internal SSD.
@@ -146,6 +154,8 @@ UD-IQ2_XXS stays the default: no less compressed quant scored better on our task
 | UD-Q3_K_XL | 19.4 GB | 0.057 | 21.3 → 25.4 and 26.2 | 389 and 398 | 28 | 14 |
 | UD-IQ2_XXS + Looped adapter, 2 passes | 12.1 GB + 24 MB | not published | 30.1 → 38.4 | 308 | 27 (26 and 27 on the rebuilt engine) | 14 |
 
+![Writing speed against KLD per quant](charts/quants.svg)
+
 - KLD is Unsloth's published distance to the full model. It is the only measure here that separates the quants: UD-Q2_K_XL is twice as close to the full model as UD-IQ2_XXS.
 - Our tasks do not separate them. On the 28 base tasks the differences come down to one or two tasks (XOR, ROT13). On the 18 code and security tasks, all five pass the same nine; the other failures move from task to task, and no category improves with quant size.
 - On the 18-task run (medium reasoning effort, which Splash reads as high, 8,192 tokens per answer, 10.5 GB cap), half of the failures (11 of 22) were empty answers: the reasoning used up all 8,192 tokens. The other 11 were checked one by one: SQL that does not run under SQLite, one wrong character when decrypting the XOR (three quants), malformed base64 in the JWT, the 64-bit bound of the varint misplaced, infinite recursion, a path that does not reach `/etc/passwd`, and mispredicted program output. Lowest free RAM was 20 to 27% for all five.
@@ -155,7 +165,7 @@ UD-IQ2_XXS stays the default: no less compressed quant scored better on our task
 - The 3-bit quant makes the same agent mistakes as the 2-bit one (see [agent.md](agent.md)).
 - With 24 GB of RAM, UD-Q2_K_XL would have nearly all its experts in memory. This is an estimate, not a measurement.
 
-`qwen4 model <quant>` switches the quant served from the internal disk, for example `qwen4 model UD-Q2_K_XL`. Only one quant sits on the internal disk at a time; the n-gram table, the same for all quants, stays in place through a hard link.
+`qwen4 model <quant>` installs a quant if needed and makes it the one served, for example `qwen4 model UD-Q2_K_XL`. The n-gram table, the same for all quants, is stored once and hard-linked into each quant's folder. With `QWEN4_ARCHIVE` set to a folder on an external disk, the other quants move there and come back from there instead of the network.
 
 ## Looped adapter
 

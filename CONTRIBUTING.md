@@ -25,5 +25,7 @@ several runs, not one.
   (temperature 0, fixed seed, answers checked by programs), not only speed.
 - Bash and Python from the standard library, Python 3.9 or later (macOS's own `python3`), no new dependency for
   `install/`, `serve/` or `clients/`. Scripts say in their header what they do and how to run them.
+- The charts in `docs/charts/` are drawn by `python3 -I docs/charts/charts.py` from the numbers in
+  `docs/results.md`: change both together.
 - Model files never go in the repo. A new quant goes in `install/models.py` with its pinned revision, size and
   SHA-256, and a measurement.
