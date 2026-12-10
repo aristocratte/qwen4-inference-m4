@@ -130,14 +130,37 @@ Splash already streams from the SSD with a row cache. Streaming it would give 27
 
 ## Measurement plan
 
-When the Mac is free for an hour, with Claude and DeepSeek Harness open as in daily use, through `research/bench.sh`
-under the memory watchdog, one model at a time:
+Claude and DeepSeek Harness open as in daily use, OrbStack stopped, on AC. One model at a time; every cell is one
+bench run under the memory watchdog, with a watch that ends the plan on critical memory pressure, free memory under
+5 %, 700 MB more swap or a container starting. Each cell: three answers of 512 tokens and two fresh prompts of
+16,000 tokens. Read per cell: the engine's cycles per second, tokens per cycle, reading speed, experts in memory and
+found there, MB/s of other apps' memory macOS compresses, swap, heat.
 
-1. Baseline: the tuned engine, 10.5 GB cap, 128K. Writing at short and at 40K context, a fresh 16,000-token prompt.
-2. `CTX=65536`, same measures.
-3. `splash-tuned-g2` and `splash-tuned-g4`, same measures.
-4. The best of 1 to 3 on the 28 checked tasks: no option that loses tasks is kept.
-5. If B is built: same measures, plus a 30-minute agent session.
+**Phase 1, writing (about 22 min).** Five cells.
 
-Done when writing stays above 50 tok/s at 40K context and reading above 500 tok/s on a fresh prompt, apps open,
-with the same task scores.
+| Cell | Engine | Memory cap | Question |
+|---|---|---|---|
+| base-1, base-2 | tuned | 10.5 GB | First and last: what one run to the next is worth |
+| lend | lend | 10.5 GB | Does lending the prompt buffers add anything once its floor is right? |
+| cap10, cap95 | tuned | 10 and 9.5 GB | Fewer experts in memory, less compression by macOS: which wins? |
+
+A cell wins when its cycles per second beat both base cells by more than the two differ. If a lower cap wins, the
+compression lead holds, and `qwen4 serve` picks its cap from the memory free at start. If none wins, the slow cycles
+are expert reads, and the next lever is C.
+
+**Phase 2, reading (about 13 min).** The tuned engine in groups of 1, 2 and 4 chunks (`splash-tuned`,
+`splash-tuned-g2`, `splash-tuned-g4`, built). If groups of 4 read a third faster with apps open, the lend engine is
+worth its second form: give experts back for the length of a prompt, read it in groups of 4, take them back to write.
+
+**Phase 3, steadiness (about 25 min).** Twenty agent turns on today's setup and on the winner: the spread of
+writing and reading speed from turn to turn.
+
+**Then.** The 28 checked tasks on the winner, since no option that loses tasks is kept. The Looped adapter at three
+passes against the plain model on the code and hard-math suites, a night of its own.
+
+What to expect: 50 tok/s takes 14.5 cycles a second at 3.45 tokens a cycle. The cycles are the part these phases
+can win back with apps open. Tokens per cycle belong to the draft model: on reasoning text (2.9 a cycle) an idle
+Mac writes at 42 tok/s too, and no better draft exists for this model yet.
+
+Done when, apps open, the engine keeps 14 cycles a second (50 tok/s on code, 42 on reasoning) and reads a fresh
+prompt above 500 tok/s, with the same task scores.
