@@ -34,6 +34,30 @@ Three things follow.
   (`MemoryGovernor`). With Claude and DeepSeek open that never happens, so the store stays at its starting size and
   the prompt-cache pages are dropped to the SSD between requests. The heat adds to it: "fair" throttles the GPU.
 
+### Why the curves fall
+
+Writing speed is the engine's verify cycles per second times the tokens each cycle keeps. Over the 2,061 requests
+the bench logged from 6 to 8 Dec, mostly on an idle Mac:
+
+| | Cycles per second, median | Writing, median |
+|---|---|---|
+| Context under 4K / past 32K (n = 22) | 14.0 / 13.3 | 46.7 / 45.0 tok/s |
+| 2 to 5 min after loading / past 40 min | 13.5 / 14.2 | 49.8 / 40.8 tok/s |
+| macOS thermal level 0 / 1 / 2 | | 47.3 / 45.1 / 46.4 tok/s |
+
+- The engine itself holds its pace: neither context nor time nor heat moves its cycles much. What moves is the
+  tokens per cycle, 3.7 on code and SQL answers against 2.8 to 2.9 on reasoning, so one session swings by a quarter
+  as the text changes. Long sessions are mostly reasoning, hence the slow fall over time.
+- With apps open the cycles slow down: 11 a second in the night test of 8 Dec (Claude and DeepSeek open), 8 to 10 in
+  a real agent session on 9 Dec at 47K context (23.7 and 28.3 tok/s). The lost 50 tok/s are there: memory, not
+  context or heat.
+- The live view made it look worse. Its curves were scaled from the lowest to the highest value shown, so a dip from
+  47 to 44 filled their whole height, and reading speed was a running average since the start of the prompt,
+  refreshed between the engine's steps, which drew a falling sawtooth on every prompt. Now the curves start at zero,
+  and speeds are measured step to step over the last 10 s (reading) and 5 s (writing).
+- That session switched to Qwen4 midway, so its whole history, 47,049 tokens, was read at once: 171 s. The prompt
+  cache keeps such a history on the SSD for the next request.
+
 ## Levers
 
 ### 1. Settings, no code
@@ -78,6 +102,12 @@ refills from the SSD after it; allocating a Metal buffer of this size takes time
 Splash release. Code: `PrefillArena` construction moves from the runtime's start to `Qwen4ExpTarget`'s prefill
 entry, behind a `MemoryGovernor` claim of class prefill; the arena's views are rebuilt per allocation. To raise
 upstream with the measurements of A.
+
+Built on 8 Dec as an elastic pool behind `SPLASH_LEND_PREFILL=1`. The arena itself is 453 MiB: the plan's prefill
+budget covers other buffers too. First trial, Claude and DeepSeek open: the arena went back and forth on every
+request, but what it freed went to macOS, which was short, and never to the experts (the governor serves the host
+first). That build also started its store at 42 % of the experts instead of 49 %: it kept the stock group of 4 and too
+low a floor. Rebuilt with a group of 1 and the plan's own store as floor; not measured yet.
 
 **C. Stream the token embeddings.** `token_embd` (273 MiB, IQ4_NL) is read one row per token, like the n-gram table
 Splash already streams from the SSD with a row cache. Streaming it would give 273 MiB to the experts.

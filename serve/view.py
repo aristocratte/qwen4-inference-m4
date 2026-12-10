@@ -69,19 +69,24 @@ class Event:
 
 
 class Meter:
-    """Tokens per second of one counter: since its first sample, or over the last `window` seconds."""
+    """Tokens per second of one counter over the last `window` seconds. Splash moves its counters in steps (a prompt
+    advances one unit of rows at a time), so the rate runs from one step to the next, not to each poll: polls between
+    two steps would draw a sawtooth. A counter that stops for a whole window falls toward zero."""
 
-    def __init__(self, window: float = 0.0):
+    def __init__(self, window: float):
         self.window, self.key, self.samples = window, None, []
 
-    def add(self, key, count: int, now: float) -> Optional[int]:
+    def add(self, key, count: int, now: float) -> Optional[float]:
         if key != self.key:
-            self.key, self.samples = key, []
-        self.samples.append((now, count))
-        while self.window and len(self.samples) > 2 and now - self.samples[1][0] >= self.window:
+            self.key, self.samples = key, [(now, count)]
+            return None
+        if count != self.samples[-1][1]:
+            self.samples.append((now, count))
+        while len(self.samples) > 2 and now - self.samples[1][0] >= self.window:
             self.samples.pop(0)
         then, before = self.samples[0]
-        return int((count - before) / (now - then)) if len(self.samples) > 1 and now > then else None
+        end, last = self.samples[-1] if now - self.samples[-1][0] < self.window else (now, count)
+        return (last - before) / (end - then) if end > then else None
 
 
 class Memory:
@@ -136,7 +141,7 @@ class Watch:
         self.asleep = False                  # Splash released the weights after 30 min without a request
         self.pending: Optional[float] = None
         self.warned = False
-        self.reader, self.writer = Meter(), Meter(3)
+        self.reader, self.writer = Meter(10), Meter(5)
         self.write_hist: List[float] = []   # live speeds, one a second, for the sparklines
         self.thermal = "nominal"            # macOS's thermal state, as Splash reports it: fair and above slow the GPU
         self.experts_gb: Optional[float] = None   # routed experts held in memory
@@ -242,6 +247,7 @@ class Watch:
         if phase == "prefill":
             total, done = active.get("prompt_tokens") or 0, active.get("prompt_processed") or 0
             rate = self.reader.add(f"{rid}-read", done, now)
+            rate = int(rate) if rate else None
             self.read, self.live = rate or self.read, "read"
             if rate:
                 self.read_hist = (self.read_hist + [rate])[-300:]

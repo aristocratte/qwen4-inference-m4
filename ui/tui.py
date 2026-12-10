@@ -77,13 +77,13 @@ def bar(ratio: float, width: int) -> Tuple[str, str]:
 
 
 def sparkline(values: Sequence[float], width: int) -> str:
-    """The last `width` values as block heights, scaled from the lowest to the highest shown."""
+    """The last `width` values as block heights from zero to the highest shown: a dip of a few percent stays a few
+    percent high, where a scale from the lowest value would draw it as a cliff."""
     shown = [v for v in values if v is not None][-width:]
     if not shown:
         return ""
-    lo, hi = min(shown), max(shown)
-    span = (hi - lo) or 1
-    return "".join(SPARKS[min(7, int((v - lo) / span * 7.999))] if hi > lo else SPARKS[3] for v in shown)
+    hi = max(shown) or 1
+    return "".join(SPARKS[min(7, int(max(v, 0) / hi * 7.999))] for v in shown)
 
 
 def big(screen, y: int, x: int, text: str, attr: int) -> int:
