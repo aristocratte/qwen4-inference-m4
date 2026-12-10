@@ -50,7 +50,10 @@ the bench logged from 6 to 8 Dec, mostly on an idle Mac:
   as the text changes. Long sessions are mostly reasoning, hence the slow fall over time.
 - With apps open the cycles slow down: 11 a second in the night test of 8 Dec (Claude and DeepSeek open), 8 to 10 in
   a real agent session on 9 Dec at 47K context (23.7 and 28.3 tok/s). The lost 50 tok/s are there: memory, not
-  context or heat.
+  context or heat. In that night test macOS compressed and decompressed 200 to 1,200 MB/s of other apps' memory the
+  whole time, on the CPU and the memory bus the GPU reads its weights through. Across the 148 logged runs, the engine
+  made 14.9 cycles a second when that churn stayed under 50 MB/s (126 runs) and 12.6 above 300 MB/s (4 runs, so a
+  lead to measure, not a proof).
 - The live view made it look worse. Its curves were scaled from the lowest to the highest value shown, so a dip from
   47 to 44 filled their whole height, and reading speed was a running average since the start of the prompt,
   refreshed between the engine's steps, which drew a falling sawtooth on every prompt. Now the curves start at zero,
