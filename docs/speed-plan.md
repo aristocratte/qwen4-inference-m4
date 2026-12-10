@@ -54,6 +54,14 @@ the bench logged from 6 to 8 Dec, mostly on an idle Mac:
   whole time, on the CPU and the memory bus the GPU reads its weights through. Across the 148 logged runs, the engine
   made 14.9 cycles a second when that churn stayed under 50 MB/s (126 runs) and 12.6 above 300 MB/s (4 runs, so a
   lead to measure, not a proof).
+- What a cycle is made of, from the engine's own counters: 51.7 ms on a Mac with only Claude Code open (6 Dec), 8.6
+  of them waiting for experts read from the SSD; 73.9 ms in the night test with apps open, 15.2 of them on the SSD.
+  So the SSD explains 6.6 of the 22 ms lost, and the rest is the GPU's own passes running slower.
+- The engine's algorithms were read for waste and none was found: experts are kept by adaptive replacement (ARC), so
+  a prompt does not flush what writing routes; SSD reads skip the file cache (`F_NOCACHE`) on 32 readers, with
+  read-ahead; its Metal memory is wired; draft rows are chosen by a cost model fitted as it runs; the prompt's own
+  tokens are proposed beside the draft's. Fusing its host steps would win about 2 % (measured on 6 Dec). What was
+  never profiled is the GPU kernels themselves, four fifths of a cycle.
 - The live view made it look worse. Its curves were scaled from the lowest to the highest value shown, so a dip from
   47 to 44 filled their whole height, and reading speed was a running average since the start of the prompt,
   refreshed between the engine's steps, which drew a falling sawtooth on every prompt. Now the curves start at zero,
